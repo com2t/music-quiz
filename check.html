@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>check</title><body><pre id=o></pre><div id=box></div>
+<script>
+const ids=JSON.parse(decodeURIComponent(location.hash.slice(1)));const R={};let n=0;
+function onYouTubeIframeAPIReady(){ids.forEach((id,i)=>{const d=document.createElement('div');d.id='p'+i;box.appendChild(d);
+ new YT.Player('p'+i,{width:160,height:90,videoId:id,playerVars:{mute:1,autoplay:0},events:{
+  onReady:e=>{R[i+1]={id,dur:Math.round(e.target.getDuration()),title:(e.target.getVideoData()||{}).title};done()},
+  onError:e=>{R[i+1]={id,err:e.data};done()}}})})}
+function done(){n++;o.textContent=JSON.stringify(R);if(n===ids.length)document.title='done'}
+</script><script src="https://www.youtube.com/iframe_api"></script>
