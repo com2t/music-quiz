@@ -178,6 +178,11 @@ body.ink-pad{padding-bottom:96px}
 .qgrid button.done{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
 .qgrid button.cur{outline:2px solid var(--brass);outline-offset:1px}
 .choices button.sel{background:var(--accent-soft);border-color:var(--accent)}
+.choices button .ot{display:flex;flex-direction:column;gap:2px;min-width:0}
+.choices button .kr{display:none;font-size:.85rem;color:var(--muted);font-weight:400}
+.choices.show-kr button .kr,.choices.both button .kr{display:block}
+.krbtn{align-self:flex-start;margin-top:8px;font-size:.9rem;min-height:36px}
+.term{margin-right:8px}
 .choices button.sel b{background:var(--accent);border-color:var(--accent);color:var(--surface)}
 .navrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .submitbox{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:14px}
@@ -250,7 +255,7 @@ table.cmp.wide td{min-width:9em}
   <header>
     <h1>서양음악사 공부방</h1>
     <p id="hdr-sub">필기 정리 · 감상곡 · 리스닝 테스트 · 모의고사</p>
-    <div class="term" role="group" aria-label="시험 범위"><button data-term="mid" aria-pressed="false">중간고사</button><button data-term="fin" aria-pressed="false">기말고사</button></div>
+    <div class="term" role="group" aria-label="시험 범위"><button data-term="mid" aria-pressed="false">중간고사</button><button data-term="fin" aria-pressed="false">기말고사</button></div><div class="term" role="group" aria-label="보기 언어" id="lang-seg"><button data-lang="en" aria-pressed="false">보기 원어</button><button data-lang="ko" aria-pressed="false">한글</button><button data-lang="both" aria-pressed="false">둘 다</button></div>
     <div class="staff" aria-hidden="true"></div>
   </header>
 
@@ -329,7 +334,7 @@ table.cmp.wide td{min-width:9em}
     </div>
     <div class="main">
     <div class="label">이 곡은?</div>
-    <div class="choices" id="choices"></div>
+    <div class="choices" id="choices"></div><button class="krbtn" id="kr-btn" hidden>한글 해석 보기</button>
     <div class="feedback" id="feedback" hidden>
       <div class="verdict" id="verdict"></div>
       <div class="meta" id="meta"></div>
@@ -427,7 +432,7 @@ table.cmp.wide td{min-width:9em}
       <p class="note" id="ex-lnote"></p>
     </div>
     <p class="nolisten" id="exq-nolisten" hidden>이 곡은 올해 감상 목록에 없어서 재생할 수 없어요. 보기만 보고 풀어보세요.</p>
-    <div class="choices" id="exq-choices"></div>
+    <div class="choices" id="exq-choices"></div><button class="krbtn" id="exq-kr" hidden>한글 해석 보기</button>
     <div id="exq-short" hidden class="pad">
       <div class="label">내 답 쓰기</div>
       <canvas id="pad" aria-label="손글씨 답 쓰는 칸"></canvas>
@@ -593,6 +598,14 @@ const fmt=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`;
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const orig=s=>{const m=s.title.match(/\s\(([A-Z][\s\S]*)\)$/);return m?m[1]:s.title};
 const ko=s=>{const m=s.title.match(/^([\s\S]*?)\s\([A-Z]/);return m?m[1]:s.title};
+let LANG=(()=>{try{const v=JSON.parse(localStorage.getItem("mh-optlang"));return["en","ko","both"].includes(v)?v:"en"}catch(e){return"en"}})();
+const O2K={};D1.concat(D2).forEach(r=>{const s={title:r[3]};O2K[orig(s)]=ko(s)});
+/* fill an option button: main text by language mode, Korean shown under it on request */
+function optFill(b,main,kr){const w=document.createElement("span");w.className="ot";const m=document.createElement("span");const k=document.createElement("small");k.className="kr";
+  if(kr&&LANG==="ko"){m.textContent=kr}else{m.textContent=main;if(kr&&kr!==main)k.textContent=kr}
+  w.append(m);if(k.textContent)w.append(k);b.appendChild(w);return !!k.textContent}
+function krSetup(box,btn,has){box.classList.toggle("both",LANG==="both");box.classList.remove("show-kr");btn.hidden=!(has&&LANG==="en");btn.textContent="한글 해석 보기";
+  btn.onclick=()=>{const on=box.classList.toggle("show-kr");btn.textContent=on?"한글 해석 숨기기":"한글 해석 보기"}}
 const TERMK=["mh-wrong","mh-exw","mh-mockw","mh-notes-ink"],lsk=k=>FIN&&TERMK.includes(k)?k+"-fin":k;
 const LS={get(k,d){try{const v=localStorage.getItem(lsk(k));return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(lsk(k),JSON.stringify(v))}catch(e){}}};
 const isListen=q=>/^\[(Listening|듣기|감상)/.test(q.q);
@@ -735,12 +748,19 @@ function render(){
   pt=Math.floor(Math.random()*s.t.length);answered=false;$("cover").hidden=false;setPeek(false);$("peek").hidden=false;if(ready)player.stopVideo();setListen(s);
   $("other").hidden=s.t.length<2;$("feedback").hidden=true;
   const box=$("choices");box.innerHTML="";
-  makeChoices(s).forEach((c,i)=>{const b=document.createElement("button");
-    b.innerHTML=`<b>${"①②③④"[i]}</b><span></span>`;b.querySelector("span").textContent=c.title;
-    b.onclick=()=>answer(s,c,b);b.dataset.no=c.no;box.appendChild(b)});
+  curCh=makeChoices(s);drawChoices(s);
 }
+let curCh=[];
+function drawChoices(s){const box=$("choices");box.innerHTML="";
+  let has=false;curCh.forEach((c,i)=>{const b=document.createElement("button");
+    b.innerHTML=`<b>${"①②③④"[i]}</b>`;has=optFill(b,orig(c),ko(c))||has;
+    b.onclick=()=>answer(s,c,b);b.dataset.no=c.no;box.appendChild(b)});
+  krSetup(box,$("kr-btn"),has);
+  if(answered){[...box.children].forEach(b=>{b.disabled=true;if(+b.dataset.no===s.no)b.classList.add("correct");else if(+b.dataset.no===pickedNo)b.classList.add("wrong")})}
+}
+let pickedNo=0;
 function answer(s,c,btn){
-  if(answered)return;const ok=c.no===s.no;
+  if(answered)return;const ok=c.no===s.no;pickedNo=c.no;
   [...$("choices").children].forEach(b=>{b.disabled=true;if(+b.dataset.no===s.no)b.classList.add("correct")});
   if(!ok)btn.classList.add("wrong");
   if(ok){score++;if(hintN)hinted.push(s);else clean++}else wrongs.push(s);
@@ -811,8 +831,9 @@ function exRender(){
   const box=$("exq-choices");box.innerHTML="";
   if(e.kind==="short"){$("exq-short").hidden=false;box.hidden=true;pad.strokes=a.pad;$("pad-text").value=a.text;$("pad-text").hidden=!a.text;$("pad-kb").textContent=a.text?"키보드 칸 닫기":"키보드로 쓰기";requestAnimationFrame(()=>pad.size())}
   else{$("exq-short").hidden=true;box.hidden=false;
-    q.o.forEach((t,i)=>{const b=document.createElement("button");b.innerHTML=`<b>${"①②③④"[i]}</b><span></span>`;b.querySelector("span").textContent=t;if(a.pick===i+1)b.classList.add("sel");
+    var has=false;q.o.forEach((t,i)=>{const b=document.createElement("button");b.innerHTML=`<b>${"①②③④"[i]}</b>`;has=optFill(b,t,O2K[t])||has;if(a.pick===i+1)b.classList.add("sel");
       b.onclick=()=>{a.pick=a.pick===i+1?null:i+1;[...box.children].forEach((x,j)=>x.classList.toggle("sel",a.pick===j+1));refreshGrid()};box.appendChild(b)})}
+  krSetup(box,$("exq-kr"),!!has);
   $("exq-flag").setAttribute("aria-pressed",a.flag);$("exq-flag").textContent=a.flag?"? 모르는 문제로 표시됨":"? 모르는 문제";
   $("exq-prev").disabled=exI===0;$("exq-nextq").textContent=exI===exQueue.length-1?"채점하기 →":"다음 →";
   refreshGrid();
@@ -855,7 +876,7 @@ function exReview(f){exFilter=f;exScoreText();
     if(e.kind==="short"){
       const box=document.createElement("div");if(a.pad.length)box.appendChild(padImage(a.pad,a.padW));if(a.text.trim()){const p=document.createElement("div");p.textContent=a.text;box.appendChild(p)}
       if(!a.pad.length&&!a.text.trim())box.textContent="(쓰지 않음)";add("내 답",box);add("정답",q.ans);
-    }else{add("내 답",a.pick?`${"①②③④"[a.pick-1]} ${q.o[a.pick-1]}`:"(고르지 않음)");add("정답",q.a.map(k=>`${"①②③④"[k-1]} ${q.o[k-1]}`).join(" / "))}
+    }else{const oT=t=>O2K[t]&&LANG!=="ko"?`${t} (${O2K[t]})`:(LANG==="ko"&&O2K[t]?O2K[t]:t);add("내 답",a.pick?`${"①②③④"[a.pick-1]} ${oT(q.o[a.pick-1])}`:"(고르지 않음)");add("정답",q.a.map(k=>`${"①②③④"[k-1]} ${oT(q.o[k-1])}`).join(" / "))}
     if(q.e){const p=document.createElement("p");p.className="exp";p.textContent=q.e;li.appendChild(p)}
     if(q.x){const p=document.createElement("p");p.className="callout";p.textContent=q.x;li.appendChild(p)}
     if(e.kind==="short"&&r.st==="self"){const row=document.createElement("div");row.className="row";
@@ -871,7 +892,7 @@ const MOCKX=MOCK.map(m=>{const e={id:m.id,title:m.title,kind:"mc"};const qs=[];
   m.listen.forEach((n,i)=>{const s=byNo[n];let pool=[n,...s.conf.filter(c=>byNo[c]).slice(0,3)];
     const others=S.filter(x=>x.era===s.era&&!pool.includes(x.no)).map(x=>x.no);while(pool.length<4)pool.push(others[(n+pool.length)%others.length]);
     const rot=n%4;pool=pool.slice(rot).concat(pool.slice(0,rot));
-    qs.push({n:i+1,q:"[듣기] 들려주는 곡을 고르시오.",o:pool.map(x=>orig(byNo[x])),a:[pool.indexOf(n)+1],s:[n],e:`${ko(s)} — ${s.genre}. ${s.clue}`})});
+    qs.push({n:i+1,q:"[Listening] Choose the piece you hear.",o:pool.map(x=>orig(byNo[x])),a:[pool.indexOf(n)+1],s:[n],e:`${ko(s)} — ${s.genre}. ${s.clue}`})});
   m.qs.forEach((q,i)=>qs.push(Object.assign({n:i+m.listen.length+1},q)));
   return {e,qs}});
 function mockAll(){const out=[];MOCKX.forEach(({e,qs})=>qs.forEach(q=>out.push({e,q})));return out}
@@ -1005,7 +1026,10 @@ $("pad-clear").onclick=()=>{pad.clear();exAns[exI].pad=pad.strokes;refreshGrid()
 INK["view-notes"].surf.before=notesLoad;
 /* ---------- boot ---------- */
 buildNotes();buildCompare();rngUI();buildSongs();
-document.querySelectorAll(".term button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.term===TERM);b.onclick=()=>{if(b.dataset.term===TERM)return;try{localStorage.setItem("mh-term",b.dataset.term)}catch(e){}stopAll();location.reload()}});
+document.querySelectorAll("#lang-seg button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.lang===LANG);b.onclick=()=>{LANG=b.dataset.lang;try{localStorage.setItem("mh-optlang",JSON.stringify(LANG))}catch(e){}
+  document.querySelectorAll("#lang-seg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.lang===LANG));
+  if(!$("view-q").hidden&&curCh.length)drawChoices(queue[idx]);if(!$("view-paper").hidden&&exQueue.length&&!exResult)exRender()}});
+document.querySelectorAll(".term button[data-term]").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.term===TERM);b.onclick=()=>{if(b.dataset.term===TERM)return;try{localStorage.setItem("mh-term",b.dataset.term)}catch(e){}stopAll();location.reload()}});
 $("hdr-sub").textContent=(FIN?"기말 · 낭만~20세기":"중간 · 중세~고전")+` · 감상곡 ${S.length}곡 · 리스닝 테스트 · 모의고사`;
 document.title=(FIN?"기말":"중간")+" · 서양음악사 공부방";
 {const v=LS.get("mh-view","notes");const testViews=["ltest","mock","babo"];setMode(testViews.includes(v)?"test":"study",v)}
