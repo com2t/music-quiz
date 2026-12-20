@@ -54,6 +54,9 @@ button:focus-visible,.btn:focus-visible,summary:focus-visible{outline:2px solid 
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border-radius:999px;padding:6px 14px;min-height:36px}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+.rng-in{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:.9rem}
+.rng-in input{width:64px;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;text-align:center}
+.rng-in button{min-height:36px}
 .progress{display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums;color:var(--muted);font-size:.9rem}
 .bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--brass);transition:width .3s}
@@ -291,14 +294,15 @@ table.cmp.wide td{min-width:9em}
       <div class="nowplaying" id="s-now">곡 옆의 ▶를 누르면 여기서 재생돼요.</div>
       <div class="row"><button id="s-other" disabled>다른 구간</button><button id="s-stop" disabled>정지</button></div>
     </div></div>
-    <div class="main"><div class="row" id="s-era"></div>
+    <div class="main"><div class="row" id="s-era"></div><div class="row rng-chips" style="margin-top:8px"></div><div class="rng-in"><input type="number" inputmode="numeric" class="rng-a" aria-label="시작 번호" min="1">번 ~<input type="number" inputmode="numeric" class="rng-b" aria-label="끝 번호" min="1">번<button class="rng-go">적용</button><span class="rng-n"></span></div>
     <ul class="songs" id="songs"></ul></div>
   </section>
 
   <!-- 테스트: 리스닝 테스트 -->
   <section id="view-setup" class="card narrow" hidden>
     <div><div class="label">문제 수</div><div class="row" id="count-row" style="margin-top:8px"></div></div>
-    <div><div class="label">범위</div><div class="row" id="era-row" style="margin-top:8px"></div></div>
+    <div><div class="label">곡 번호 범위</div><div class="row rng-chips" style="margin-top:8px"></div><div class="rng-in"><input type="number" inputmode="numeric" class="rng-a" aria-label="시작 번호" min="1">번 ~<input type="number" inputmode="numeric" class="rng-b" aria-label="끝 번호" min="1">번<button class="rng-go">적용</button><span class="rng-n"></span></div></div>
+    <div><div class="label">시대</div><div class="row" id="era-row" style="margin-top:8px"></div></div>
     <div><div class="label">한 번에 듣는 길이</div><div class="row" id="clip-row" style="margin-top:8px"></div></div>
     <p class="note">'듣기'를 누르면 곡의 여러 구간 중 하나가 랜덤으로 재생돼요. 화면은 가려져 있고, 답을 고르면 영상이 보여요.</p>
     <div class="row">
@@ -660,8 +664,8 @@ $("s-other").onclick=()=>{if(!sCur)return;sPt=(sPt+1)%byNo[sCur].t.length;sPlay(
 $("s-stop").onclick=()=>{if(sReady)sPlayer.pauseVideo()};
 function buildSongs(){
   const ul=$("songs");ul.innerHTML="";
-  Object.keys(E).forEach(e=>{if(sEra!=="all"&&sEra!==e)return;const h=document.createElement("li");h.style.borderBottom="0";h.style.paddingBottom="0";h.innerHTML=`<span class="era"></span>`;h.firstChild.textContent=E[e];ul.appendChild(h);
-    S.filter(s=>s.era===e).forEach(s=>{const li=document.createElement("li");li.dataset.no=s.no;if(s.no===sCur)li.className="on";
+  Object.keys(E).forEach(e=>{if(sEra!=="all"&&sEra!==e)return;if(typeof inRng==="function"&&!S.some(s=>s.era===e&&inRng(s)))return;const h=document.createElement("li");h.style.borderBottom="0";h.style.paddingBottom="0";h.innerHTML=`<span class="era"></span>`;h.firstChild.textContent=E[e];ul.appendChild(h);
+    S.filter(s=>s.era===e&&(typeof inRng!=="function"||inRng(s))).forEach(s=>{const li=document.createElement("li");li.dataset.no=s.no;if(s.no===sCur)li.className="on";
       li.innerHTML=`<button class="play" aria-label="재생">▶</button><div class="t"><span class="nm"></span><small class="og"></small><small class="cl"></small><details><summary>들을 때 포인트</summary><dl></dl></details></div>`;
       li.querySelector(".nm").textContent=`${s.no}. ${ko(s)}`;li.querySelector(".og").textContent=orig(s);li.querySelector(".cl").textContent=`${s.genre} · ${s.clue}`;
       const dl=li.querySelector("dl");H[s.no].forEach((h,i)=>{const dt=document.createElement("dt");dt.textContent=HL[i];const dd=document.createElement("dd");dd.textContent=h;dl.append(dt,dd)});
@@ -674,7 +678,17 @@ let count=20, era="all", queue=[], idx=0, score=0, wrongs=[], hintN=0, clean=0, 
 function chips(rowId,opts,cur,cb){const row=$(rowId);row.innerHTML="";
   opts.forEach(([v,l])=>{const b=document.createElement("button");b.className="chip";b.textContent=l;
     b.setAttribute("aria-pressed",v===cur);b.onclick=()=>{cb(v);[...row.children].forEach(c=>c.setAttribute("aria-pressed",c===b))};row.appendChild(b)})}
-chips("count-row",[[10,"10문제"],[20,"20문제"],[S.length,"전체 "+S.length]],count,v=>count=v);
+let rng=(()=>{const r=LS.get(FIN?"mh-range-fin":"mh-range",null);return Array.isArray(r)&&r.length===2?r:[1,S.length]})();
+const inRng=s=>s.no>=rng[0]&&s.no<=rng[1];
+function rngSet(a,b){a=Math.max(1,Math.min(S.length,a|0||1));b=Math.max(1,Math.min(S.length,b|0||S.length));if(a>b)[a,b]=[b,a];rng=[a,b];LS.set(FIN?"mh-range-fin":"mh-range",rng);rngUI();buildSongs()}
+function rngUI(){const opts=[[`1-${S.length}`,"전체"]];for(let a=1;a<=S.length;a+=20){const b=Math.min(a+19,S.length);opts.push([`${a}-${b}`,`${a}~${b}번`])}
+  const cur=`${rng[0]}-${rng[1]}`;
+  document.querySelectorAll(".rng-chips").forEach(row=>{row.innerHTML="";opts.forEach(([v,t])=>{const b=document.createElement("button");b.className="chip";b.textContent=t;b.setAttribute("aria-pressed",v===cur);b.onclick=()=>{const[x,y]=v.split("-").map(Number);rngSet(x,y)};row.appendChild(b)})});
+  const n=S.filter(inRng).length;
+  document.querySelectorAll(".rng-in").forEach(w=>{w.querySelector(".rng-a").value=rng[0];w.querySelector(".rng-b").value=rng[1];w.querySelector(".rng-a").max=w.querySelector(".rng-b").max=S.length;w.querySelector(".rng-n").textContent=`${rng[0]}~${rng[1]}번 · ${n}곡`;
+    w.querySelector(".rng-go").onclick=()=>rngSet(+w.querySelector(".rng-a").value,+w.querySelector(".rng-b").value);
+    w.querySelectorAll("input").forEach(i=>i.onkeydown=e=>{if(e.key==="Enter")w.querySelector(".rng-go").click()})})}
+chips("count-row",[[10,"10문제"],[20,"20문제"],[999,"범위 전체"]],count,v=>count=v);
 chips("era-row",FIN?[["all","전체"],["N","낭만"],["L","후기 낭만·국민악파"],["T","20세기"]]:[["all","전체"],["MRB","중세~바로크"],["C","고전"]],era,v=>era=v);
 let CLIP=LS.get("mh-clip",60);
 chips("clip-row",[[30,"30초"],[60,"1분"],[120,"2분"],[0,"끝까지"]],CLIP,v=>{CLIP=v;LS.set("mh-clip",v)});
@@ -746,7 +760,7 @@ function finish(){
   const ul=$("wrong-list");ul.innerHTML="";wrongs.forEach(s=>ul.appendChild(item(s)));
   hinted.forEach(s=>{const li=item(s);const t=document.createElement("span");t.className="tag";t.textContent="힌트 사용 ";li.querySelector(".t").prepend(t);ul.appendChild(li)});
 }
-$("start").onclick=()=>{let l=S.filter(s=>era==="all"||era.includes(s.era));start(shuffle(l).slice(0,Math.min(count,l.length)))};
+$("start").onclick=()=>{let l=S.filter(s=>(era==="all"||era.includes(s.era))&&inRng(s));if(!l.length){alert("선택한 번호 범위와 시대에 해당하는 곡이 없어요.");return}start(shuffle(l).slice(0,Math.min(count,l.length)))};
 $("retry-wrong").onclick=()=>start(LS.get("mh-wrong",[]).map(n=>byNo[n]).filter(Boolean));
 $("again-wrong").onclick=()=>start([...wrongs,...hinted]);
 $("again").onclick=()=>{show("setup");refreshWrong()};
@@ -985,7 +999,7 @@ padCv.addEventListener("pointerup",()=>{exAns[exI].pad=pad.strokes;refreshGrid()
 $("pad-clear").onclick=()=>{pad.clear();exAns[exI].pad=pad.strokes;refreshGrid()};
 INK["view-notes"].surf.before=notesLoad;
 /* ---------- boot ---------- */
-buildNotes();buildCompare();buildSongs();
+buildNotes();buildCompare();rngUI();buildSongs();
 document.querySelectorAll(".term button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.term===TERM);b.onclick=()=>{if(b.dataset.term===TERM)return;try{localStorage.setItem("mh-term",b.dataset.term)}catch(e){}stopAll();location.reload()}});
 $("hdr-sub").textContent=(FIN?"기말 · 낭만~20세기":"중간 · 중세~고전")+` · 감상곡 ${S.length}곡 · 리스닝 테스트 · 모의고사`;
 document.title=(FIN?"기말":"중간")+" · 서양음악사 공부방";
